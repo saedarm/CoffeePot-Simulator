@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Coffee machine workshop</title>
+<meta name="claude:search" content="A build-and-test coffee machine simulator. Pick or drag parts onto a workbench (heat source, pump, controller, sensors, basket, carafe), press Brew, and watch the machine heat, pour and drip. It scores taste, time, cost and build effort, tests what happens when things go wrong, and ranks designs by what matters to you. Mustard wall and walnut bench, like an assembly game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--wall:light-dark(#f2b92f,#3a2a12);--hole:light-dark(#d99f17,#2b1e0b);--ink:light-dark(#26140c,#fbeed6);--card:light-dark(#fff,#23160e);--soft:light-dark(#fdf0cc,#33231a);--line:light-dark(#26140c33,#fbeed633);--red:light-dark(#c62b17,#ff6a4d);--onred:light-dark(#fff,#240a04);--blue:light-dark(#14609c,#7cc0f2);--mute:light-dark(#604a3c,#cdb99f);--bench:light-dark(#6d3f22,#4a2a17);--label:light-dark(#26140c,#fbeed6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--wall);color:var(--ink);font:17px/1.5 Barlow,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;font-weight:700;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,4vw,44px)}h2{font-size:clamp(26px,3vw,34px)}h3{font-size:20px}p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;border:2px solid var(--ink);background:var(--card);border-radius:8px;padding:6px 14px;font-weight:600;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.band{padding:24px max(3vw,16px)}.in{max-width:1300px;margin:auto}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.small{font-size:15px;color:var(--mute)}
+input[type=range]{width:100%;height:32px;accent-color:var(--red);margin:0}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--red);margin:0;flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#top{padding-bottom:10px}#top .in{display:grid;gap:12px}
+#shop{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:18px;align-items:start}
+#stage{position:relative;border-radius:14px;overflow:hidden;border:2px solid var(--ink);background:var(--wall)}
+#stage.over{outline:5px dashed var(--red);outline-offset:-10px}
+#stage svg{display:block;width:100%;height:auto}
+#stage text{font:600 17px "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;fill:var(--label)}
+#say{background:var(--ink);color:var(--card);padding:11px 16px;font-weight:500;min-height:50px}
+#say.bad{background:var(--red);color:var(--onred)}
+#dials{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:2px solid var(--ink)}
+#dials div{padding:8px 14px;border-left:1px solid var(--line)}#dials div:first-child{border:0}
+#dials b{display:block;font:700 26px/1.1 "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;font-variant-numeric:tabular-nums}
+#go{background:var(--red);color:var(--onred);font-size:21px;padding:8px 30px;min-height:54px}
+#run{margin-top:12px}
+.slot{cursor:pointer}.slot:hover rect{fill:#fff5}
+@keyframes drop{from{transform:translateY(-60px);opacity:0}60%{transform:translateY(5px)}to{transform:none;opacity:1}}
+.new{animation:drop .4s ease-out}
+#tray{background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:14px;display:grid;gap:12px}
+#tabs button{padding:4px 11px;font-size:16px}#tabs .need{border-style:dashed;border-color:var(--red)}
+#cards{display:grid;gap:8px}
+.part{display:grid;grid-template-columns:66px 1fr auto;gap:10px;align-items:center;text-align:left;font-weight:400;padding:8px 10px;touch-action:pan-y;width:100%;line-height:1.35}
+.part svg{width:66px;height:62px}.part b{display:block;font-size:17px}.part span{font-size:15px}.part em{font:700 19px "Barlow Semi Condensed",Arial,sans-serif}
+.part .why{color:var(--red);font-weight:600}.part[aria-pressed=true]{background:var(--soft);color:var(--ink);box-shadow:inset 0 0 0 3px var(--red)}
+.part:disabled{opacity:1;background:transparent;border-style:dashed;border-color:var(--line)}.part:disabled svg,.part:disabled em{opacity:.4}
+#ghost{position:fixed;z-index:9;pointer-events:none;width:110px;height:104px;margin:-52px 0 0 -55px}
+@media(max-width:900px){#shop{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#stage text{display:none}#dials{grid-template-columns:1fr 1fr}#dials div:nth-child(3){border-left:0}}
+</style>
+<header class="band" id="top"><div class="in">
+<h1>Coffee machine workshop</h1>
+<p>Start from a design below, or clear the bench and build your own. Drag parts over or just click them, then press Brew.</p>
+<div class="row" id="presets"></div></div></header>
+
+<main class="band" style="padding-top:8px"><div class="in" id="shop">
+<section aria-label="Workbench">
+<div id="stage"><svg id="bench" viewBox="0 0 900 690" role="img" aria-label="Your coffee machine on a workbench"></svg>
+<div id="say" role="status"></div>
+<div id="dials"><div><b id="dT">0:00</b>time</div><div><b id="dW">–</b>water</div><div><b id="dP">0</b>cups poured</div><div><b id="dB">0%</b>basket full</div></div></div>
+<div class="row" id="run"><button id="go">Brew</button><button id="skip">Skip to the end</button>
+<label class="row">Test a problem <select id="prob" style="min-height:44px;border:2px solid var(--ink);border-radius:8px;background:var(--card);padding:4px 8px"></select></label></div>
+</section>
+<section id="tray" aria-label="Parts"><div class="row" id="tabs"></div><p class="small" id="hint"></p><div id="cards"></div></section>
+</div></main>
+
+<style>
+#mid{background:var(--card)}#mid .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:36px;align-items:start}
+.ctl{display:grid;gap:14px;margin-top:14px}.ctl .row{flex-wrap:nowrap}.ctl label span{display:flex;justify-content:space-between;font-weight:600}
+#res{display:grid;gap:14px}#verdict{font:700 clamp(24px,2.6vw,32px)/1.12 "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif}
+#nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:12px}
+#nums div{border-top:3px solid var(--ink);padding-top:6px;font-size:15px}#nums b{display:block;font:700 28px/1.1 "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif}
+#notes{margin:0;padding-left:20px;display:grid;gap:5px}
+#bill{list-style:none;margin:8px 0 0;padding:0}#bill li{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;border-bottom:1px solid var(--line);min-height:44px}
+#bill label{display:flex;gap:7px;align-items:center;font-size:15px;min-height:44px}
+@media(max-width:900px){#mid .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="mid"><div class="in">
+<div><h2>Recipe</h2><div class="ctl">
+<label><span>Cups to make (5 oz each)<output id="oCups"></output></span><input type="range" id="cups" min="4" max="12" step="1"></label>
+<label><span>Pour speed, if a pump or valve controls it<output id="oFlow"></output></span><input type="range" id="flow" min="150" max="600" step="25"></label>
+<label><span>Coffee strength<output id="oDose"></output></span><input type="range" id="dose" min="40" max="75" step="5"></label>
+<label><span>Grind<output id="oGrind"></output></span><input type="range" id="grind" min="0" max="2" step="1"></label>
+<label class="row"><input type="checkbox" id="bloom"> Wet the grounds first, then pause 45 seconds</label>
+</div></div>
+<div id="res"><div><h2>How this one did</h2></div><p id="verdict"></p><div id="nums"></div><ul id="notes"></ul>
+<div><h3>Parts list</h3><ul id="bill"></ul></div></div>
+</div></section>
+
+<style>
+#cmp .in{display:grid;gap:18px}
+#care{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 22px}#care label span{font-weight:600;display:flex;justify-content:space-between}
+#rank{display:grid;gap:10px}
+.des{background:var(--card);border:2px solid var(--ink);border-radius:12px;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,2.6fr) auto;gap:10px 22px;align-items:center}
+.des:first-child{box-shadow:inset 0 0 0 4px var(--red)}.des h3 small{display:block;font:500 15px/1.35 Barlow,Arial,sans-serif;color:var(--mute);margin-top:3px}
+.bars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 18px;font-size:15px}
+.bars i{display:block;height:9px;border-radius:5px;background:var(--line);overflow:hidden;margin-top:2px}.bars i u{display:block;height:100%;background:var(--ink)}
+.bars span{display:flex;justify-content:space-between;gap:6px}.bars b{white-space:nowrap}
+.act{display:grid;gap:6px;justify-items:stretch;text-align:center}.act strong{font:700 30px/1 "Barlow Semi Condensed",Arial,sans-serif}
+#orders{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+#orders div{border:2px dashed var(--ink);border-radius:12px;padding:12px 14px}#orders .got{background:var(--red);color:var(--onred);border-style:solid}
+#save{display:flex;flex-wrap:wrap;gap:8px}#nm{flex:1 1 220px;max-width:360px;min-height:44px;border:2px solid var(--ink);border-radius:8px;background:var(--card);padding:6px 12px}
+@media(max-width:900px){.des{grid-template-columns:minmax(0,1fr)}.act{display:flex;align-items:center;gap:12px}}
+@media(max-width:600px){.bars{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style>
+<section class="band" id="cmp"><div class="in">
+<h2>Which one should we build?</h2>
+<p>Say how much each thing matters. The designs re-sort themselves, all using the recipe above.</p>
+<div id="care"></div>
+<form id="save"><input id="nm" maxlength="32" placeholder="Name your design" aria-label="Name your design"><button>Save the one on the bench</button></form>
+<div id="rank"></div>
+<h2 style="margin-top:14px">Orders to fill</h2>
+<div id="orders"></div>
+</div></section>
+
+<style>#foot{background:var(--bench);color:#fff3dc}#foot .in{display:grid;gap:10px;max-width:1300px}#foot p{max-width:76ch}#foot a{color:#ffd98a}</style>
+<footer class="band" id="foot"><div class="in"><h2>How far to trust this</h2>
+<p>It's good for comparing designs, not for predicting an exact cup. The heating times are real physics. Drain speed, taste, build hours and most prices are estimates.</p>
+<p>Looked up in December 2026: the pump ($72), the motor driver ($9), the smart plug ($25), the pour-over set ($26) and a Bunn thermal brewer ($170 to $185 at Target). Bunn says its home tank holds 70 oz at about 200°F and brews 10 cups in about 4 minutes. The taste target is 18 to 22% extraction, the Specialty Coffee Association's long-used range.</p>
+<p>Pumping cold water into a Bunn-style tank is our idea and hasn't been tested. Opening any plug-in appliance means household voltage: unplug it, and don't bypass its thermostat or fuse.</p>
+</div></footer>
+
+<script>{
+const $=i=>document.getElementById(i),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const F=c=>Math.round(c*1.8+32),CUP=148,clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+/* ---------- drawings: each fits a 200x220 box, standing on y=220 ---------- */
+const S='stroke="#26140c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"';
+const win=(x,y,w,h,cls)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#e9f3f7" ${S}/><g class="${cls}" data-x="${x+3}" data-y="${y+3}" data-w="${w-6}" data-h="${h-6}"><rect class="lv" x="${x+3}" y="${y+h*.35}" width="${w-6}" height="${h*.65-3}" rx="5" fill="#4aa3d8"/></g><path d="M${x+9} ${y+10}v${h-24}" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".75"/>`;
+const steam=`<g class="steam" opacity="0" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"><path d="M80 38q-14-14 0-27t0-27"/><path d="M110 34q14-14 0-27t0-27"/></g>`;
+const kettle=plug=>`${steam}<path d="M152 92q46-4 42 40t-40 52" fill="none" ${S} stroke-width="15"/><path d="M152 92q46-4 42 40t-40 52" fill="none" stroke="#3a3f45" stroke-width="8"/><path d="M44 84L14 70l10 34 16 12z" fill="#b9c3c9" ${S}/><path d="M44 62h110l12 138H30z" fill="#cdd6da" ${S}/><path d="M142 64h12l12 134h-20z" fill="#93a1a9"/><path d="M44 62q54-34 110 0z" fill="#3a3f45" ${S}/><circle cx="99" cy="40" r="8" fill="#c62b17" ${S}/>${win(62,82,66,104,'src')}<rect x="22" y="200" width="152" height="19" rx="6" fill="#3a3f45" ${S}/>${plug?`<path d="M22 210H2" ${S}/><g><rect x="-44" y="180" width="48" height="39" rx="8" fill="#fff" ${S}/><circle class="lamp" cx="-20" cy="200" r="8" fill="#8a8f94"/></g>`:''}`;
+const ART={
+kettle:()=>kettle(0),plug:()=>kettle(1),
+tank:()=>`${steam}<path d="M52 22h96l-16 26H68z" fill="#e9f3f7" ${S}/><rect x="26" y="46" width="148" height="173" rx="14" fill="#2c3136" ${S}/><path d="M150 50h10q10 0 10 12v142q0 12-10 12h-10z" fill="#1b1f23"/><rect x="38" y="58" width="112" height="126" rx="10" fill="#d7dfe3" ${S}/>${win(54,72,80,98,'src')}<path d="M62 196h62" stroke="#ff8a3c" stroke-width="7" stroke-linecap="round"/><circle class="lamp" cx="140" cy="200" r="7" fill="#ff5a36"/>`,
+inline:()=>`<path d="M50 40h100v14H50z" fill="#3a3f45" ${S}/>${win(40,54,120,165,'src')}`,
+drip:()=>`${steam}<rect x="24" y="34" width="150" height="185" rx="12" fill="#f4f1ea" ${S}/><path d="M150 38h10q10 0 10 12v154q0 11-10 11h-10z" fill="#cfc8ba"/>${win(42,52,72,104,'src')}<path d="M128 60v128q0 14-14 14H62" fill="none" stroke="#8d989e" stroke-width="13" stroke-linecap="round"/><path d="M60 188h52" stroke="#ff8a3c" stroke-width="7" stroke-linecap="round"/><circle class="lamp" cx="150" cy="200" r="7" fill="#ff5a36"/>`,
+peri:()=>`<rect x="34" y="150" width="132" height="66" rx="8" fill="#3a3f45" ${S}/><circle cx="100" cy="104" r="70" fill="#fff" ${S}/><path d="M34 104a66 66 0 0 1 132 0" fill="none" stroke="#4aa3d8" stroke-width="13" class="hose"/><g class="rot" data-c="100 104"><path d="M100 104V60M100 104l38 22M100 104l-38 22" stroke="#c62b17" stroke-width="13" stroke-linecap="round"/><circle cx="100" cy="56" r="13" fill="#26140c"/><circle cx="142" cy="128" r="13" fill="#26140c"/><circle cx="58" cy="128" r="13" fill="#26140c"/></g><circle cx="100" cy="104" r="9" fill="#fff" ${S}/>`,
+dia:()=>`<rect x="22" y="70" width="80" height="84" rx="10" fill="#26140c" ${S}/><g class="buzz"><rect x="102" y="58" width="72" height="108" rx="12" fill="#14609c" ${S}/><path d="M118 82h40M118 104h40M118 126h40" stroke="#7cc0f2" stroke-width="6"/></g><path d="M30 154v62h140v-50" fill="none" ${S} stroke-width="8"/>`,
+valve:()=>`<rect x="66" y="24" width="68" height="78" rx="8" fill="#14609c" ${S}/><path d="M16 112h52l14-14h36l14 14h52v44h-52l-14 14H82l-14-14H16z" fill="#d9a441" ${S}/><path class="gate" d="M100 102v62" stroke="#26140c" stroke-width="10"/>`,
+own:()=>`<circle cx="100" cy="112" r="80" fill="#fff" ${S}/><path d="M100 168V62M64 96l36-38 36 38" fill="none" stroke="#14609c" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>`,
+hand:()=>`<path d="M30 130q0-26 22-28h60V52q0-16 14-16t14 16v54l24 8q22 8 18 32l-10 48q-4 20-26 20H92q-18 0-30-18z" fill="#e8b48c" ${S}/><path d="M112 102v34M140 106v30" ${S}/>`,
+none:()=>`<circle cx="100" cy="70" r="42" fill="#e8b48c" ${S}/><path d="M58 62q4-44 46-40t38 38q-20-18-44-16T58 62z" fill="#8c8f92" ${S}/><path d="M84 88q16 14 32 0" fill="none" ${S}/><path d="M24 219q0-92 76-92t76 92z" fill="#14609c" ${S}/>`,
+timer:()=>`<rect x="36" y="40" width="128" height="178" rx="16" fill="#fff" ${S}/><circle cx="100" cy="104" r="48" fill="#f2b92f" ${S}/><path d="M100 104V70M100 104l24 14" ${S} stroke-width="7"/><path d="M84 176v22M116 176v22" ${S} stroke-width="8"/>`,
+esp:()=>`<rect x="18" y="70" width="164" height="112" rx="8" fill="#1d1f24" ${S}/><rect x="36" y="86" width="72" height="78" rx="4" fill="#c9d0d4" ${S}/><path d="M44 78h44" stroke="#f2b92f" stroke-width="5"/><rect x="126" y="102" width="32" height="32" fill="#3a3f45"/><circle class="lamp" cx="148" cy="156" r="7" fill="#57c26b"/><path d="M24 64v-9M48 64v-9M72 64v-9M96 64v-9M120 64v-9M144 64v-9M168 64v-9M24 188v9M48 188v9M72 188v9M96 188v9M120 188v9M144 188v9M168 188v9" stroke="#d9a441" stroke-width="7"/>`,
+uno:()=>`<path d="M16 60h150l18 18v120H16z" fill="#12808a" ${S}/><rect x="4" y="78" width="42" height="34" fill="#c9d0d4" ${S}/><rect x="4" y="150" width="46" height="32" fill="#26140c" ${S}/><rect x="84" y="112" width="60" height="44" fill="#26140c"/><circle class="lamp" cx="66" cy="92" r="7" fill="#57c26b"/><path d="M64 70h100M84 188h84" stroke="#26140c" stroke-width="11"/>`,
+pi:()=>`<rect x="14" y="58" width="172" height="130" rx="10" fill="#b5264a" ${S}/><rect x="58" y="92" width="52" height="52" rx="4" fill="#c9d0d4" ${S}/><rect x="148" y="78" width="48" height="38" fill="#c9d0d4" ${S}/><rect x="148" y="130" width="48" height="38" fill="#c9d0d4" ${S}/><path d="M28 72h104" stroke="#26140c" stroke-width="12"/><circle class="lamp" cx="34" cy="168" r="7" fill="#57c26b"/>`,
+temp:()=>`<path d="M84 26h32v110a36 36 0 1 1-32 0z" fill="#fff" ${S}/><circle cx="100" cy="168" r="20" fill="#c62b17"/><path d="M100 168V72" stroke="#c62b17" stroke-width="12" stroke-linecap="round"/>`,
+scale:()=>`<path d="M30 120h140l14 80H16z" fill="#3a3f45" ${S}/><rect x="24" y="100" width="152" height="22" rx="7" fill="#e9f3f7" ${S}/><rect x="66" y="144" width="68" height="34" rx="4" fill="#bfe3b4" ${S}/><path d="M80 162h40" ${S}/>`,
+probe:()=>`<path d="M70 20v112M130 20v112" stroke="#93a1a9" stroke-width="12" stroke-linecap="round"/><rect x="52" y="14" width="96" height="36" rx="8" fill="#c62b17" ${S}/><path d="M14 150q22-18 44 0t44 0 44 0 40 0v56H14z" fill="#4aa3d8" ${S}/>`,
+spout:()=>`<path d="M20 60h92q30 0 30 32v26" fill="none" ${S} stroke-width="30"/><path d="M20 60h92q30 0 30 32v26" fill="none" stroke="#b9c3c9" stroke-width="21"/><path class="fall" d="M142 138v70" stroke="#4aa3d8" stroke-width="11" stroke-linecap="round"/>`,
+shower:()=>`<path d="M100 20v50" ${S} stroke-width="26"/><path d="M36 106q10-42 64-42t64 42z" fill="#b9c3c9" ${S}/><path class="fall" d="M50 124v70M75 124v84M100 124v70M125 124v84M150 124v70" stroke="#4aa3d8" stroke-width="7" stroke-linecap="round" stroke-dasharray="16 11"/>`,
+arm:()=>`<rect x="120" y="20" width="60" height="54" rx="8" fill="#14609c" ${S}/><path d="M150 74v22H54v26" fill="none" ${S} stroke-width="18"/><path d="M150 74v22H54v26" fill="none" stroke="#b9c3c9" stroke-width="10"/><path class="fall" d="M54 138v62" stroke="#4aa3d8" stroke-width="10" stroke-linecap="round"/><path d="M30 208q70 20 140 0" fill="none" stroke="#c62b17" stroke-width="6" stroke-dasharray="10 9"/>`,
+cone:()=>`<path d="M20 40h160l-60 130v30H80v-30z" fill="#26140c" ${S}/><path d="M36 50h128l-52 112H88z" fill="#fff"/><path d="M62 106h76l-26 56H88z" fill="#6d3f22"/>`,
+flat:()=>`<path d="M22 50h156l-22 130H44z" fill="#26140c" ${S}/><path d="M36 60h128l-18 108H54z" fill="#fff"/><path d="M46 122h108l-8 46H54z" fill="#6d3f22"/><path d="M90 180h20v26H90z" fill="#26140c"/>`,
+glass:()=>`<path d="M166 84q34 0 28 40t-40 44" fill="none" ${S} stroke-width="13"/><path d="M50 40h100l-8 26q36 28 26 100-4 42-30 50H62q-26-8-30-50-10-72 26-100z" fill="#e9f3f7" ${S}/><path d="M36 130h128q4 72-28 80H64q-32-8-28-80z" fill="#3d1f10"/><path d="M50 40h100l-5 18H55z" fill="#3a3f45" ${S}/>`,
+thermal:()=>`<path d="M150 76q44 0 38 48t-42 52" fill="none" ${S} stroke-width="15"/><path d="M54 44h92l16 34v130q0 10-10 10H48q-10 0-10-10V78z" fill="#b9c3c9" ${S}/><path d="M138 50l18 30v126h-18z" fill="#8d989e"/><path d="M60 88v112" stroke="#fff" stroke-width="9" stroke-linecap="round"/><path d="M62 22h76l8 24H54z" fill="#26140c" ${S}/>`,
+warmer:()=>`<g transform="translate(18 0) scale(.82)">${'@'}</g><path d="M14 186h172l8 32H6z" fill="#3a3f45" ${S}/><path d="M30 186h140" stroke="#ff5a36" stroke-width="8"/>`};
+ART.warmer=(w=>()=>w().replace('@',ART.glass()))(ART.warmer);
+/* ---------- parts: price, build hours, and what they need ---------- */
+const P={
+heat:['Heat',{
+ plug:['Kettle on a smart plug','The controller turns it off at 203°F. 1500 watts.',55,.5],
+ kettle:['Kettle you switch on','Boils, then clicks itself off. Come back and press start.',30,.1],
+ tank:['Always-hot tank (Bunn)','70 oz kept near 200°F. Cold water in pushes hot water out.',170,.2],
+ drip:['Old drip coffee maker','Boils water up a tube on its own. Runs cool and slow.',30,.2],
+ inline:['Straight-through heater','Heats water as it passes. You wire household voltage.',40,6]}],
+move:['Water',{
+ peri:['Squeeze pump','Our stepper pump. Exact flow up to 400 ml a minute.',100,4],
+ dia:['Small 12 V pump','Cheap and strong, but only on or off.',25,3],
+ valve:['Shelf and valve','Gravity does the work. Flow slows as it empties.',35,5],
+ own:['The machine does it','Tanks and drip makers move their own water.',0,0],
+ hand:['Pour by hand','You, a kettle, and some patience.',0,0]}],
+brain:['Brain',{
+ esp:['ESP32-C6','Our code is written for it, smart plug included. Restarts itself if it freezes.',10,5],
+ uno:['Arduino Uno R4','Easy to learn on. Runs our Arduino code, minus the smart plug.',28,6],
+ pi:['Raspberry Pi','A whole small computer. More than this job needs, and no code yet.',50,9],
+ timer:['Outlet timer','Switches the power on at 6 am. That is all it does.',12,.2],
+ none:['You','No electronics. You are the controller.',0,0]}],
+sense:['Sensors',{
+ temp:['Thermometer','Stops the heat at the right point.',20,1.5],
+ scale:['Scale under the carafe','Pours by weight. Notices a missing carafe or no flow.',12,2.5],
+ probe:['High-water probe','Pauses the pour before the basket overflows.',5,1]}],
+spread:['Spreader',{
+ shower:['Shower head','Wets the grounds evenly.',8,.5],
+ spout:['Single spout','One stream. Digs a hole in the middle.',0,0],
+ arm:['Swinging arm','Sweeps the stream around, like a barista.',18,4]}],
+basket:['Basket',{
+ cone:['Cone, #6 filter','The pour-over set. Overflows if rushed.',11,0],
+ flat:['Flat basket','Wide and roomy. Drains faster.',12,.3]}],
+pot:['Carafe',{
+ glass:['Glass carafe','See the coffee. Cools quickly.',15,0],
+ thermal:['Thermal carafe','Stays hot for a couple of hours.',30,0],
+ warmer:['Glass on a hot plate','Stays hot, slowly turns bitter.',28,.5]}]};
+const SL=Object.keys(P),chip=b=>['esp','uno','pi'].includes(b),isK=h=>h==='kettle'||h==='plug',built=h=>h==='tank'||h==='drip';
+/* why a part can't be used with the rest, or '' */
+function clash(c,k,id){const h=k==='heat'?id:c.heat,m=k==='move'?id:c.move,b=k==='brain'?id:c.brain;
+ if(k==='heat'||k==='move'){if(h&&m){
+  if(m==='own'&&!built(h))return 'Needs a tank or drip maker';
+  if(m==='hand'&&!isK(h))return 'Needs a kettle to pour from';
+  if(m==='valve'&&h==='tank')return 'The tank already works by gravity';
+  if(h==='drip'&&m!=='own')return 'It moves its own water';}}
+ if(b&&!chip(b)){if(k==='move'&&m!=='own'&&m!=='hand'||k==='brain'&&m&&m!=='own'&&m!=='hand')return k==='brain'?'The pump or valve needs a real controller':'Needs a controller to run it';
+  if((k==='heat'||k==='brain')&&(h==='inline'||h==='plug'&&b==='none'))return k==='brain'?'That heater needs a controller':'Needs a controller to run it';
+  if(k==='sense')return 'Needs a controller to read it';
+  if(k==='spread'&&id==='arm')return 'Needs a controller to move it';
+  if(k==='brain'&&c.spread==='arm')return 'The swinging arm needs a controller';}
+ if(h==='plug'&&b==='uno')return k==='brain'?'Our code needs the ESP32 for the smart plug':k==='heat'?'Our Uno code can’t run the plug':'';
+ if(k==='brain'&&id==='timer'&&isK(h)&&h==='kettle')return 'The kettle has its own switch';
+ return ''}
+/* fixes knock-on clashes after a change by clearing what no longer fits */
+function settle(c,keep){for(const k of ['move','brain','heat','spread'])if(k!==keep&&c[k]&&clash(c,k,c[k]))c[k]=null;
+ if(c.brain&&!chip(c.brain))c.sense=[];if(c.heat==='inline'&&chip(c.brain)&&!c.sense.includes('temp'))c.sense.push('temp');return c}
+const full=c=>SL.every(k=>k==='sense'||c[k]);
+const D=(n,d,heat,move,brain,sense,spread,basket,pot)=>({n,d,c:{heat,move,brain,sense,spread,basket,pot}});
+const PRE=[
+D('Our plan','Kettle, pump and ESP32','plug','peri','esp',['temp','scale'],'shower','cone','glass'),
+D('Bunn as it comes','Plug it in and pour','tank','own','none',[],'shower','flat','glass'),
+D('Bunn with a brain','Our pump feeds it cold water','tank','peri','esp',['scale'],'shower','flat','glass'),
+D('Drip maker on a timer','The cheap classic','drip','own','timer',[],'shower','flat','warmer'),
+D('Shelf and valve','Gravity, no pump','plug','valve','esp',['temp','scale'],'shower','cone','thermal'),
+D('Straight-through heater','Heats only what it needs. You wire household voltage','inline','peri','esp',['temp','scale','probe'],'arm','flat','thermal'),
+D('Kettle and a steady hand','No machine at all','kettle','hand','none',[],'spout','cone','glass')];
+const PROB={none:'None, a normal brew',carafe:'Nobody put the carafe back',dry:'Nobody filled the water',freeze:'The controller freezes mid-pour',wifi:'The Wi-Fi drops out',clog:'The filter clogs'};
+/* ---------- the simulation ---------- */
+function makeSim(c,r,prob){
+ const chipB=chip(c.brain),has=x=>c.sense.includes(x),hot=isK(c.heat),cap=c.basket==='cone'?800:1100;
+ const srcMax=hot?1550:2000,want=Math.min(r.cups*CUP,srcMax),dose=r.cups*CUP*r.dose/1000;
+ const off=has('scale')||c.move==='own'?1:c.move==='valve'?.86:c.move==='hand'?1.05:.92,W=Math.min(want*off,srcMax);
+ const s={t:0,phase:'heat',src:prob==='dry'?0:W+(hot?150:c.heat==='tank'?0:60),temp:c.heat==='tank'?93.3:15,poured:0,basket:0,soak:0,pot:0,spill:0,flow:0,spray:0,tsum:0,first:0,wait:0,W,cap,dose,grade:'ok',end:'',say:'',bad:false,done:false,heating:true,peak:0};
+ s.srcMax=s.src||W+150;
+ const say=(m,b)=>{s.say=m;s.bad=!!b},stop=(g,m)=>{s.grade=g;s.end=m;s.done=true;s.flow=0;s.heating=false;say(m,g==='mess'||g==='danger')};
+ const bloomG=r.bloom&&(chipB||c.move==='hand')&&c.move!=='own'?W*.13:0;
+ const dm=[1.5,1,.6][r.grind]*(c.basket==='flat'?1.3:1)*Math.sqrt(82/Math.max(dose,30));
+ say({kettle:'You switch the kettle on.',plug:'The controller switches the kettle on.',tank:'The tank is already hot. No waiting.',drip:'The little boiler starts to gurgle.',inline:'The heater warms up.'}[c.heat]);
+ if(prob==='carafe'&&has('scale'))stop('ok','The scale noticed the carafe is missing and refused to start. No mess.');
+ s.step=dt=>{if(s.done)return;s.t+=dt;s.flow=0;
+  if(s.phase==='heat'){
+   if(prob==='dry'&&s.t>25){
+    if(hot)return stop('annoying','The kettle ran dry and its own safety switch clicked off. No coffee, no harm.');
+    if(c.heat==='tank')return stop('annoying','No water went in, so none came out. The tank stays full and safe. No coffee.');
+    if(c.heat==='inline')return stop(c.brain==='esp'||has('temp')?'annoying':'danger','The thermometer shot up, so the controller cut the heater. No coffee, and you want a backup fuse on this one.');
+    return stop('annoying','The drip maker got hot and its thermostat cut out. No coffee.');}
+   if(prob==='wifi'&&c.heat==='plug'&&chipB&&s.temp>60)return stop('annoying','The controller lost touch with the smart plug and gave up. The plug’s own 10-minute cutoff switches the kettle off. Press start again.');
+   if(hot){const goal=has('temp')?95:99.5;s.temp+=1350*dt/(4.186*Math.max(s.src,200));
+    if(s.temp>=goal){s.heating=false;s.phase='settle';s.wait=has('temp')?3:c.move==='hand'?60:45;say(has('temp')?'203°F. Kettle off.':'It boiled. Waiting a moment for it to settle.')}}
+   else if(prob!=='dry'&&s.t>({tank:3,drip:45,inline:25})[c.heat]){s.phase='bloom';s.heating=c.heat!=='tank'}
+   return}
+  if(s.phase==='settle'){s.wait-=dt;if(!has('temp'))s.temp-=dt*(c.move==='hand'?.055:.02);if(s.wait<=0)s.phase='bloom';return}
+  /* pouring, pausing and dripping */
+  const p=s.poured,frac=p/W;let q=0,pause=false;
+  if(s.phase==='bloom'&&bloomG&&p>=bloomG){s.phase='pause';s.wait=45;say('Grounds are wet. Pausing 45 seconds so they can swell.')}
+  if(s.phase==='pause'){s.wait-=dt;pause=true;if(s.wait<=0){s.phase='pour';pause=false}}
+  if(s.phase==='bloom'&&!bloomG)s.phase='pour';
+  if(s.phase==='bloom'||s.phase==='pour'){
+   q=({peri:Math.min(r.flow,400),dia:r.flow,valve:Math.min(r.flow,720*Math.sqrt(Math.max(.05,s.src/s.srcMax))),hand:380+90*Math.sin(s.t/5),own:c.heat==='tank'?440:150})[c.move]/60;
+   if(c.move==='peri'&&hot&&s.temp>97){q*=.45+.3*Math.sin(s.t*2);s.vapor=true}
+   if(prob==='freeze'&&chipB&&frac>.5){
+    if(c.brain!=='pi')return stop('annoying','The controller froze, then restarted itself with everything off. Half a pot, dry counter.');
+    if(c.heat==='inline')return stop('danger','The controller froze with the heater stuck on. Only a backup fuse stands between you and a fire.');
+    if(c.move==='peri')return stop('annoying','The controller froze. This pump needs a signal for every step, so it simply stopped. Half a pot.');
+    s.stuck=s.ran=true;q=(c.move==='dia'?1500:720)/60}
+   if(has('probe')&&!s.stuck&&(s.basket>cap*.85||s.held&&s.basket>cap*.6)){if(!s.held)s.paused=true;s.held=true;q=0}else s.held=false;
+   if(q&&!pause){if(!s.first){s.first=s.t}
+    say(s.stuck?'The controller froze with the water stuck ON.':s.vapor?'Water this close to boiling makes the pump stutter.':c.heat==='tank'?'Cold water goes in. Hot water comes out.':c.move==='hand'?'Round and round, slowly.':'Pouring.',s.stuck)}
+   else if(s.held)say('The probe paused the pour so the basket could catch up.');
+   q=Math.min(q*dt,s.src,s.stuck?1e9:Math.max(0,W-p));s.src-=q;s.poured+=q;s.flow=q/dt;
+   s.spray=hot?s.temp-({hand:4,valve:2})[c.move]-0||s.temp-3-8*Math.exp(-p/80):c.heat==='tank'?92.5-4*frac:c.heat==='drip'?76+10*Math.min(1,p/500):Math.min(94,15+1420/(4.186*Math.max(1,s.flow)));
+   if(c.heat==='inline'||c.heat==='drip')s.temp=s.spray;
+   s.tsum+=q*s.spray;s.basket+=q;
+   if(s.poured>=W-.5&&!s.stuck||s.src<=0){s.phase='drip';s.stuck=false;s.heating=false;say('All the water is in. Letting it drip.')}}
+  const ab=Math.min(s.basket*.5*dt,Math.max(0,dose*2-s.soak));s.basket-=ab;s.soak+=ab;
+  let d=Math.min(s.basket,(3+.0035*s.basket)*dm*(prob==='clog'&&frac>.35?.22:1)*dt);if(s.soak<dose*1.6)d=0;
+  s.basket-=d;if(prob==='carafe')s.spill+=d;else s.pot+=d;s.peak=Math.max(s.peak,s.basket);
+  if(s.basket>cap){s.spill+=s.basket-cap;s.basket=cap;s.over=true;say('The basket is overflowing!',true)}
+  if(prob==='carafe'&&s.spill>300)return stop('mess','No carafe. Coffee is running across the counter and onto the floor.');
+  if(s.phase==='drip'&&s.basket<.5||s.t>3000){s.done=true;
+   if(s.over&&s.spill>20){s.grade='mess';s.end=prob==='clog'?'The filter clogged and the basket overflowed. Grounds everywhere.':prob==='freeze'?'The water stuck on and flooded the basket.':'The basket overflowed. Slow the pour, grind coarser, or use the flat basket.';say(s.end,true)}
+   else{if(s.ran)s.grade='annoying';s.end=s.ran?'The controller froze with the water stuck on, and every drop in the machine went through. Watery coffee and a close call.':prob==='clog'?'The filter clogged, but it kept up. Slow pot, no mess.':prob==='freeze'&&!chipB?'Nothing here to freeze. It brewed as usual.':prob==='wifi'?'This design doesn’t need Wi-Fi to finish. It brewed as usual.':'Coffee’s ready.';say(s.end)}}};
+ return s}
+function finish(c,r,s){const made=s.phase==='drip'&&s.pot>50,o={s,made};
+ const own=built(c.heat);o.items=[];
+ for(const k of SL)for(const id of k==='sense'?c.sense:[c[k]])if(id){const free=own&&(k==='spread'&&id==='shower'||k==='basket'&&id==='flat'||k==='pot'&&(id==='glass'||c.heat==='drip'&&id==='warmer'));
+  const [n,,$$,h]=P[k][1][id];o.items.push({k,id,n,cost:free||r.own[id]?0:$$,free,h})}
+ o.cost=o.items.reduce((a,x)=>a+x.cost,0);o.hours=o.items.reduce((a,x)=>a+x.h,0)+(c.heat==='tank'&&c.move!=='own'?2:0)+(c.heat==='inline'?2:0);
+ o.min=s.t/60;
+ const auto=c.heat==='plug'&&chip(c.brain)||c.heat==='inline'||c.heat==='drip'||c.heat==='tank'&&c.move!=='own';
+ o.self=auto&&(chip(c.brain)||c.brain==='timer');
+ o.hands=c.move==='hand'?2+(s.t-s.first)/60+1:2+(c.heat==='kettle'?1:0)+(c.heat==='tank'&&c.move==='own'?.5:0);
+ if(made){o.avg=s.tsum/Math.max(1,s.poured);const con=(s.t-s.first)/60,ev=({shower:.9,spout:.72,arm:.96})[c.spread]-(c.move==='dia'?.03:0);
+  let y=20+3.2*Math.log2(con/7)+(o.avg-91)*.22+[-2.6,0,2.8][r.grind]+(ev-.9)*12-(r.dose-55)*.05+(r.bloom&&c.move!=='own'?.4:0);y=clamp(y,11,28);o.y=y;
+  o.tds=s.dose*y/s.pot;
+  let t=100-Math.max(0,18.5-y)*9-Math.max(0,y-21.5)*8-Math.max(0,1.15-o.tds)*110-Math.max(0,o.tds-1.45)*70-(.96-ev)*55-Math.max(0,90-o.avg)*2.4-(c.pot==='warmer'?6:0)-(s.over?25:0);
+  o.taste=Math.round(clamp(t,5,99))}else o.taste=0;
+ return o}
+function runAll(c,r,prob='none'){const s=makeSim(c,r,prob);for(let i=0;i<16000&&!s.done;i++)s.step(.2);return finish(c,r,s)}
+const OKG={ok:1,annoying:1};
+function survive(c,r){return Object.keys(PROB).slice(1).map(p=>[p,runAll(c,r,p).s.grade])}
+/* ---------- state ---------- */
+const copy=x=>JSON.parse(JSON.stringify(x)),KEY='coffee-workshop-1';
+let st={c:copy(PRE[0].c),r:{cups:10,flow:300,dose:55,grind:1,bloom:true,own:{}},care:{taste:3,cost:2,speed:1,easy:1,hands:2,safe:2},saved:[],won:{}},tab='heat',sim=null,live=false,speed=1,last=null,fresh='';
+try{const o=JSON.parse(localStorage.getItem(KEY));if(o&&o.c&&o.r)st={...st,...o,r:{...st.r,...o.r},care:{...st.care,...o.care}}}catch(e){}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+/* ---------- bench drawing ---------- */
+const at=(id,x,y,k=1,cls='')=>`<g transform="translate(${x} ${y}) scale(${k})"><g class="${cls}">${ART[id]()}</g></g>`;
+const slot=(k,x,y,w,h,t)=>`<g class="slot" data-k="${k}" role="button" tabindex="0" aria-label="${t}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" fill="#fff2" stroke="var(--label)" stroke-width="3" stroke-dasharray="11 9"/><text x="${x+w/2}" y="${y+h/2+6}" text-anchor="middle">${t}</text></g>`;
+const tube=(d,cls)=>`<path d="${d}" fill="none" stroke="#26140c" stroke-width="17" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#f3fafc" stroke-width="11" stroke-linejoin="round"/><path class="${cls}" d="${d}" fill="none" stroke="#4aa3d8" stroke-width="9" stroke-linejoin="round" stroke-dasharray="17 8" opacity="0"/>`;
+const wire=d=>`<path d="${d}" fill="none" stroke="#c62b17" stroke-width="4" stroke-linecap="round" opacity=".85"/>`;
+const txt=(x,y,t,a='middle')=>`<text x="${x}" y="${y}" text-anchor="${a}">${t}</text>`;
+let E={};
+function bench(){const c=st.c,n=k=>k===fresh?'new':'',cold=c.heat&&!isK(c.heat)&&c.move&&c.move!=='own',up=c.move==='valve',hy=up?-20:400;let g='';
+ for(let y=26;y<600;y+=46)for(let x=26;x<900;x+=46)g+=`<circle cx="${x}" cy="${y}" r="3.6"/>`;
+ let o=`<g fill="var(--hole)">${g}</g><path d="M0 620h900v70H0z" fill="var(--bench)"/><path d="M0 620h900v10H0z" fill="#fff" opacity=".16"/><path d="M0 652q220 12 460 0t440 4M0 674q260-10 520 2t380-4" fill="none" stroke="#26140c" opacity=".35" stroke-width="3"/>`;
+ if(up)o+=`<path d="M40 204h270v16H40z" fill="var(--bench)" ${S}/><path d="M70 220v46l46-46M280 220v46l-46-46" fill="none" ${S} stroke-width="7"/>`;
+ /* stand */
+ if(c.move!=='hand')o+=`<path d="M838 620V222H700" fill="none" stroke="#26140c" stroke-width="20" stroke-linejoin="round"/><path d="M838 620V222H700" fill="none" stroke="#93a1a9" stroke-width="11" stroke-linejoin="round"/>`;
+ /* tubes */
+ if(c.heat&&c.move){const peri=c.move==='peri'||c.move==='dia';
+  if(isK(c.heat)&&peri)o+=tube('M180 448V372H392','hose')+tube('M506 372H560V190H692V214','hose out');
+  if(up)o+=tube('M276 150H692V214','hose out');
+  if(c.heat==='tank'&&peri)o+=tube('M334 540V372H392','cold')+tube('M506 372H548V264H210V430','cold')+tube('M140 440V190H692V214','hose out');
+  if(c.heat==='inline'&&peri)o+=tube('M180 466V372H392','cold')+tube('M506 372H560V190H692V214','hose out');
+  if(c.move==='own')o+=tube((c.heat==='tank'?'M140 440':'M208 455')+'V190H692V214','hose out');}
+ /* wires */
+ if(chip(c.brain)){if(c.move&&c.move!=='hand'&&c.move!=='own')o+=up?wire('M476 548V168'):wire('M470 560V440');
+  if(c.sense.includes('scale'))o+=wire('M540 596H612');if(c.sense.includes('temp')&&c.heat)o+=wire(up?'M430 560V330H350V122H236':'M400 590Q300 610 236 520');
+  if(c.sense.includes('probe'))o+=wire('M530 560V330H606V262H640');if(c.heat==='inline')o+=wire('M510 548V320H534')}
+ /* parts */
+ o+=c.heat?`<g id="src">${at(c.heat,80,hy,1,n('heat'))}</g>`:slot('heat',70,400,210,215,'Heat source');
+ if(cold&&c.heat==='tank')o+=`<g><path d="M300 524h68l-6 94h-56z" fill="#e9f3f7" ${S}/><g class="jug" data-x="305" data-y="530" data-w="58" data-h="84"><rect class="lv" x="308" y="560" width="52" height="54" fill="#4aa3d8"/></g></g>`;
+ if(c.heat==='inline')o+=`<g><rect x="534" y="236" width="52" height="112" rx="9" fill="#d9a441" ${S}/><path d="M546 252h28M546 270h28M546 288h28M546 306h28M546 326h28" stroke="#c62b17" stroke-width="6" class="coil"/></g>`;
+ if(!c.move)o+=slot('move',385,315,130,120,'Pump');else if(c.move==='peri'||c.move==='dia')o+=at(c.move,390,310,.6,n('move'));else if(up)o+=at('valve',416,68,.6,n('move'));
+ else if(c.heat==='tank')o+=`<g class="pourjug"><path d="M220 300h74l-8 80h-58z" transform="rotate(-38 250 340)" fill="#bfe1f1" ${S}/></g>`;
+ o+=c.brain?at(c.brain,398,490,.6,n('brain')):slot('brain',385,500,140,112,'Brain');
+ if(c.sense.includes('temp')&&c.heat)o+=at('temp',up?176:186,up?60:452,.42,n('sense'));
+ if(c.move==='hand'&&c.spread==='spout')o+='<path class="fall" d="M672 240v112" stroke="#4aa3d8" stroke-width="10" stroke-linecap="round"/>';else o+=c.spread?at(c.spread,c.spread==='spout'?595:c.spread==='arm'?628:644,c.spread==='spout'?188:206,.56,n('spread')+' sp'):slot('spread',624,206,130,58,'Spreader');
+ /* basket with live water */
+ if(c.basket){const cone=c.basket==='cone',sh=cone?'M612 290h160l-58 100h-44z':'M614 290h156l-14 96h-128z';
+  o+=`<g class="${n('basket')}"><clipPath id="bk"><path d="${sh}"/></clipPath><path d="${cone?'M598 280h188l-66 120v16h-56v-16z':'M600 280h184l-18 120h-60v16h-28v-16h-60z'}" fill="#3a3f45" ${S}/><path d="${sh}" fill="#fff"/><g clip-path="url(#bk)"><rect id="bw" x="600" y="390" width="190" height="0" fill="#8a5a32"/><path id="gr" d="M600 ${cone?352:356}q46-10 92 0t98 0v50H600z" fill="#4a2814"/></g></g>`}
+ else o+=slot('basket',606,282,172,122,'Basket');
+ if(c.sense.includes('probe')&&c.basket)o+=`<path d="M642 252v52M652 252v52" stroke="#c62b17" stroke-width="5" stroke-linecap="round"/>`;
+ o+=`<g id="drops" stroke="#8a5a32" stroke-width="7" stroke-linecap="round" opacity="0"><path d="M692 418v26"/><path d="M692 452v22"/></g>`;
+ const sc=c.sense.includes('scale');if(sc)o+=`<g class="${n('sense')}"><rect x="606" y="598" width="180" height="22" rx="6" fill="#3a3f45" ${S}/><rect x="668" y="602" width="52" height="14" rx="3" fill="#bfe3b4"/></g>`;
+ const by=sc?598:620;
+ if(c.pot){const th=c.pot==='thermal';if(c.pot==='warmer')o+=`<rect x="610" y="${by-18}" width="168" height="18" rx="5" fill="#3a3f45" ${S}/><path d="M626 ${by-16}h136" stroke="#ff5a36" stroke-width="6"/>`;
+  const b=c.pot==='warmer'?by-18:by;o+=`<g id="pot" class="${n('pot')}"><g transform="translate(0 ${b-620})"><path d="M762 486q42 0 34 44t-44 42" fill="none" ${S} stroke-width="14"/><clipPath id="pc"><path d="M644 446h96l-6 22q34 26 26 92-3 46-24 56H648q-21-10-24-56-8-66 26-92z"/></clipPath><path d="M644 446h96l-6 22q34 26 26 92-3 46-24 56H648q-21-10-24-56-8-66 26-92z" fill="${th?'#b9c3c9':'#e9f3f7'}" ${S}/><g clip-path="url(#pc)"><rect id="pw" x="615" y="616" width="155" height="0" fill="#3d1f10"/>${th?'<path d="M715 440h50v180h-50z" fill="#26140c" opacity=".2"/>':''}</g><path d="M644 446h96l-5 16h-86z" fill="#3a3f45" ${S}/><path d="M640 506v66" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".8"/></g></g>`}
+ else o+=slot('pot',618,432,150,185,'Carafe');
+ o+=`<path id="spill" d="M560 622q130-16 262 0 34 12-14 26-120 16-240 2-52-14-8-28z" fill="#4a2814" opacity="0"/>`;
+ /* names */
+ const nm=(k,i)=>P[k][1][i][0];if(c.heat)o+=txt(180,up?292:645,nm('heat',c.heat)).replace('<text','<text style="'+(up?'':'fill:#fff3dc')+'"');
+ if(c.brain)o+=txt(458,645,nm('brain',c.brain)).replace('<text','<text style="fill:#fff3dc"');if(c.move&&c.move!=='hand'&&c.move!=='own')o+=up?txt(476,60,nm('move',c.move)):txt(450,303,c.heat==='tank'?'Pump, on the cold side':nm('move',c.move));
+ if(c.pot)o+=txt(692,645,nm('pot',c.pot)).replace('<text','<text style="fill:#fff3dc"');
+ $('bench').innerHTML=o;fresh='';const q=s=>[...$('bench').querySelectorAll(s)];
+ E={src:q('.src,.jug').filter(e=>1),hose:q('path.hose'),cold:q('path.cold'),rot:q('.rot')[0],buzz:q('.buzz')[0],gate:q('.gate')[0],lamp:q('#src .lamp'),steam:q('.steam')[0],bw:$('bw'),pw:$('pw'),drops:$('drops'),spill:$('spill'),pot:$('pot'),srcG:$('src'),jugp:q('.pourjug')[0],sp:q('.sp')[0],fall:q('.fall')};
+ paint()}
+const mix=t=>{const k=clamp((t-20)/72,0,1),a=[74,163,216],b=[226,87,43];return`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*k))})`};
+let ang=0;
+function paint(){const s=sim,c=st.c;const T=s?s.temp:c.heat==='tank'?93:15,flow=s?s.flow:0,t=s?s.t:0;
+ const lev=s?s.src/Math.max(s.srcMax,1):1,tk=c.heat==='tank';
+ for(const g of E.src||[]){const d=g.dataset,j=g.classList.contains('jug'),v=j?lev:tk?.97:lev,r=g.firstElementChild,h=d.h*.8*clamp(v,0,1.2);r.setAttribute('y',+d.y+ +d.h-h);r.setAttribute('height',h);r.setAttribute('fill',j||c.heat==='inline'||c.heat==='drip'?mix(15):mix(T))}
+ for(const h of E.hose||[]){h.setAttribute('opacity',flow?1:0);h.setAttribute('stroke',mix(s?s.spray:15));h.setAttribute('stroke-dashoffset',-t*9%25)}
+ for(const h of E.cold||[]){h.setAttribute('opacity',flow?1:0);h.setAttribute('stroke-dashoffset',-t*9%25)}
+ for(const f of E.fall||[])f.setAttribute('opacity',flow?1:0);
+ if(E.rot){ang=(ang+flow*.9)%360;E.rot.setAttribute('transform',`rotate(${ang} ${E.rot.dataset.c})`)}
+ if(E.buzz)E.buzz.setAttribute('transform',flow?`translate(${Math.sin(t*8)*3} 0)`:'');
+ if(E.gate)E.gate.setAttribute('opacity',flow?.15:1);
+ for(const l of E.lamp||[])l.setAttribute('fill',s&&s.heating&&!s.done||tk?'#ff5a36':'#8a8f94');
+ if(E.steam)E.steam.setAttribute('opacity',T>85?(.5+.35*Math.sin(t/2)):0);
+ if(E.bw){const h=s?clamp(s.basket/s.cap,0,1)*104:0;E.bw.setAttribute('y',392-h-(s&&s.soak>1?6:0));E.bw.setAttribute('height',h+8)}
+ if(E.pw){const h=s?clamp(s.pot/1800,0,1)*150:0;E.pw.setAttribute('y',616-h);E.pw.setAttribute('height',h)}
+ const dr=s&&!s.done&&s.soak>=s.dose*1.6&&s.basket>.5;if(E.drops){E.drops.setAttribute('opacity',dr?1:0);E.drops.setAttribute('transform',`translate(0 ${t*6%12})`)}
+ const gone=s&&prob0==='carafe';if(E.pot)E.pot.setAttribute('opacity',gone?0:1);
+ if(E.spill)E.spill.setAttribute('opacity',s?clamp(s.spill/90,0,1):0);
+ if(E.sp&&c.spread==='arm')E.sp.setAttribute('transform',flow?`translate(${Math.sin(t/2)*22} 0)`:'');
+ if(E.jugp)E.jugp.setAttribute('opacity',!s||flow||s.phase==='heat'&&!s.done?1:0);
+ if(E.srcG&&c.move==='hand'){const on=s&&!s.done&&['bloom','pause','pour'].includes(s.phase);E.srcG.setAttribute('transform',on?`translate(${578+Math.sin(t/4)*12} -300) rotate(${flow?-34:-6} 94 470)`:'')}
+ $('dT').textContent=mmss(t);$('dW').textContent=!c.heat?'–':F(s&&s.spray&&!s.done&&flow?s.spray:T)+'°F';$('dP').textContent=(s?s.poured/CUP:0).toFixed(1);$('dB').textContent=Math.round(s?s.basket/s.cap*100:0)+'%';
+ if(s){$('say').textContent=s.say;$('say').className=s.bad?'bad':''}}
+/* ---------- panels ---------- */
+let prob0='none';
+const idle=()=>{const miss=SL.filter(k=>k!=='sense'&&!st.c[k]);$('go').disabled=$('skip').disabled=!!miss.length;
+ $('say').className='';$('say').textContent=miss.length?'Still needs: '+miss.map(k=>P[k][0].toLowerCase()).join(', ')+'.':'Ready. Press Brew.'};
+const same=(a,b)=>JSON.stringify({...a,sense:[...a.sense].sort()})===JSON.stringify({...b,sense:[...b.sense].sort()});
+function tray(){const c=st.c;
+ $('presets').innerHTML=PRE.map((p,i)=>`<button data-p="${i}" aria-pressed="${same(p.c,c)}">${p.n}</button>`).join('')+'<button data-p="x">Clear the bench</button>';
+ $('tabs').innerHTML=SL.map(k=>`<button data-t="${k}" aria-pressed="${k===tab}" class="${k!=='sense'&&!c[k]?'need':''}">${P[k][0]}</button>`).join('');
+ $('hint').textContent=({heat:'What makes the water hot?',move:'What moves the water to the grounds?',brain:'What decides when things happen?',sense:'Add any you like. Click again to take one off.',spread:'How does water land on the grounds?',basket:'What holds the filter?',pot:'Where does the coffee end up?'})[tab];
+ $('cards').innerHTML=Object.entries(P[tab][1]).map(([id,[n,d,cost]])=>{const on=tab==='sense'?c.sense.includes(id):c[tab]===id,w=on?'':clash(c,tab,id);
+  return`<button class="part" data-id="${id}" aria-pressed="${on}" ${w?'disabled':''}><svg viewBox="-46 -10 292 240" aria-hidden="true">${ART[id]()}</svg><span><b>${n}</b>${w?`<span class="why">${w}</span>`:d}</span><em>${cost?'$'+cost:'Free'}</em></button>`}).join('')}
+function fit(k,id){const c=st.c;if(clash(c,k,id)&&!(k==='sense'&&c.sense.includes(id)))return;
+ if(k==='sense')c.sense=c.sense.includes(id)&&!(id==='temp'&&c.heat==='inline')?c.sense.filter(x=>x!==id):[...new Set([...c.sense,id])];else c[k]=id;
+ settle(c,k);fresh=k;if(k!=='sense'){const nx=SL.find(x=>x!=='sense'&&!c[x]);if(nx)tab=nx}changed()}
+function changed(){live=false;sim=null;last=null;$('go').textContent='Brew';keep();tray();bench();idle();results();rank()}
+const G=['Coarse','Medium','Fine'];
+function recipe(){const r=st.r;for(const k of['cups','flow','dose','grind'])$(k).value=r[k];$('bloom').checked=r.bloom;
+ $('oCups').textContent=r.cups;$('oFlow').textContent=r.flow+' ml a minute';$('oDose').textContent=({40:'Weak',45:'Mild',50:'Medium mild',55:'Standard',60:'Strong',65:'Stronger',70:'Very strong',75:'Too strong?'})[r.dose]+', '+Math.round(r.cups*CUP*r.dose/1000)+' g';$('oGrind').textContent=G[r.grind]}
+function words(o){const{s,made,taste}=o;if(!made||s.grade!=='ok')return s.end;const y=o.y,t=o.tds;
+ const f=y<18?'thin and sour':y>22?'bitter':'balanced',k=t<1.1?', on the weak side':t>1.5?', and strong':'';
+ return(taste>=85?'A great pot. ':taste>=70?'A good pot. ':taste>=50?'Drinkable. ':'Not a good pot. ')+'It tastes '+f+k+'.'}
+function results(){const c=st.c;if(!full(c)){$('verdict').textContent='Finish the machine and it will show up here.';$('nums').innerHTML=$('notes').innerHTML=$('bill').innerHTML='';return}
+ const o=last||runAll(c,st.r),s=o.s,r=st.r;$('verdict').textContent=(last?'':'Expected: ')+words(o);
+ $('nums').innerHTML=[[o.made?o.taste:'–','taste, out of 100'],[mmss(s.t),'start to finish'],['$'+o.cost,'in parts'],[o.hours<1?'None':'~'+Math.round(o.hours)+' h','building time'],[o.made?F(o.avg)+'°F':'–','water on the grounds'],[o.made?(s.pot/CUP).toFixed(1):'0','cups in the carafe']].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
+ const n=[];if(c.heat==='tank'&&c.move==='peri')n.push('The pump only touches cold water here, so its missing hot-water rating stops mattering. This hasn’t been tried on a real Bunn yet.');
+ if(isK(c.heat)&&(c.move==='peri'||c.move==='dia'))n.push('This pump carries near-boiling water. Ask the seller whether the pump and tube are rated for it.');
+ if(isK(c.heat)&&c.move==='peri'&&!c.sense.includes('temp'))n.push('With no thermometer the water is too close to boiling, and the pump stutters.');
+ if(c.heat==='tank')n.push('The tank stays hot all day. If it averages 40 watts (a guess), that is about $60 a year in electricity.');
+ if(c.heat==='inline')n.push('You would be wiring household voltage next to water. The riskiest build here.');
+ if(c.heat==='inline'&&Math.min(r.flow,c.move==='peri'?400:600)>260)n.push('Water is passing too fast for a 1500-watt heater to keep up, so it lands cooler. Slow the pour.');
+ if(c.move==='valve')n.push('You have to cut a drain into the kettle and find a food-safe valve.');
+ if(c.heat==='drip')n.push('Cheap drip makers often brew around 175 to 185°F, cooler than the 195 to 205°F usually advised.');
+ if(isK(c.heat)&&r.cups>10)n.push('A 1.7-liter kettle can’t hold enough for '+r.cups+' cups in one go.');
+ if(!c.sense.includes('scale')&&c.move!=='own'&&c.move!=='hand')n.push('With no scale it pours by time, so the pot comes up a little short.');
+ if(c.spread==='spout')n.push('A single stream leaves some grounds dry and over-soaks the rest.');
+ n.push(o.self?'It can start itself before you’re up, if you set it up the night before. Only do that with the water filled and checked.':c.move==='hand'?'You’re standing there for the whole pour.':'Someone has to start it by hand.');
+ $('notes').innerHTML=n.map(x=>`<li>${x}</li>`).join('');
+ $('bill').innerHTML=o.items.map(x=>{const pr=P[x.k][1][x.id][2];return`<li><span>${x.n}</span>${x.free||!pr?'<span></span>':`<label><input type="checkbox" id="own-${x.id}" data-own="${x.id}" ${r.own[x.id]?'checked':''}> Have it</label>`}<b>${x.free?'Comes with it':x.cost?'$'+x.cost:'$0'}</b></li>`}).join('')}
+const CARE={taste:'Taste',cost:'Low cost',speed:'Speed',easy:'Easy to build',hands:'Hands-off',safe:'Copes with trouble'},LV=['Don’t care','A little','Matters','A lot'];
+function care(){$('care').innerHTML=Object.entries(CARE).map(([k,n])=>`<label><span>${n}<output id="o-${k}">${LV[st.care[k]]}</output></span><input type="range" id="care-${k}" data-care="${k}" min="0" max="3" value="${st.care[k]}"></label>`).join('')}
+function rate(c){const o=runAll(c,st.r),v=survive(c,st.r),ok=v.filter(x=>OKG[x[1]]).length;
+ const m={taste:clamp((o.s.grade==='ok'?o.taste:o.taste*.4)*2-100,0,100),cost:clamp(100-o.cost/3,0,100),speed:clamp(100-(o.min-4)*6,0,100),easy:clamp(100-o.hours*4.5,0,100),hands:clamp(108-o.hands*9-(o.self?0:14),0,100),safe:ok*20-(c.heat==='inline'?40:0)};
+ const w=Object.values(st.care).reduce((a,b)=>a+b,0)||1;return{o,v,ok,m,score:Math.round(Object.keys(m).reduce((a,k)=>a+m[k]*st.care[k],0)/w)}}
+let cache=[];
+function rank(){const L=[...PRE.map(p=>({...p})),...st.saved.map((p,i)=>({...p,sv:i}))];
+ cache=L.map(p=>({p,...rate(p.c)})).sort((a,b)=>b.score-a.score);
+ $('rank').innerHTML=cache.map(({p,o,v,ok,m,score},i)=>{const bad=v.filter(x=>!OKG[x[1]]).map(x=>({carafe:'missing carafe',dry:'no water',freeze:'frozen controller',wifi:'Wi-Fi loss',clog:'clogged filter'})[x[0]]);
+  const val={taste:o.made&&o.s.grade==='ok'?o.taste+'':'overflows',cost:'$'+o.cost,speed:mmss(o.s.t),easy:o.hours<1?'no build':'~'+Math.round(o.hours)+' h',hands:o.self?'starts itself':Math.round(o.hands)+' min of you',safe:ok+' of 5'};
+  return`<div class="des"><h3>${esc(p.n)}<small>${esc(p.d||'')}${bad.length?(p.d?'. ':'')+'Makes a mess with: '+bad.join(', '):(p.d?'. ':'')+'No mess in any of the five problems'}</small></h3><div class="bars">${Object.keys(CARE).map(k=>`<div><span>${CARE[k]}<b>${val[k]}</b></span><i><u style="width:${Math.round(m[k])}%"></u></i></div>`).join('')}</div><div class="act"><strong>${score}</strong><button data-load="${i}">Put on bench</button>${p.sv!=null?`<button data-del="${p.sv}">Delete</button>`:''}</div></div>`}).join('')}
+const ORD=[['rush','Company’s here','10 cups or more in under 8 minutes, taste 70 or better',(o,c,r)=>r.cups>=10&&o.min<8&&o.taste>=70],
+['cheap','Pocket change','A pot that tastes 65 or better for $75 or less in parts',(o)=>o.cost<=75&&o.taste>=65],
+['sleep','Sleep in','Starts itself and tastes 80 or better',(o)=>o.self&&o.taste>=80],
+['best','Show-off','Taste 93 or better',(o)=>o.taste>=93],
+['proof','Nothing can go wrong','No mess in any of the five problems, with a controller on board',(o,c,r)=>chip(c.brain)&&survive(c,r).every(x=>OKG[x[1]])]];
+function orders(){$('orders').innerHTML=ORD.map(([k,n,d])=>`<div class="${st.won[k]?'got':''}"><h3>${n}${st.won[k]?': done':''}</h3>${d}</div>`).join('')}
+/* ---------- running ---------- */
+function over(){live=false;last=finish(st.c,st.r,sim);$('go').textContent='Brew again';
+ if(prob0==='none'&&last.made&&sim.grade==='ok')for(const[k,,,f]of ORD)if(!st.won[k]&&f(last,st.c,st.r)){st.won[k]=1;sim.say+=' Order filled: '+ORD.find(x=>x[0]===k)[1]+'.'}
+ keep();paint();orders();results()}
+let raf=0,prev=0;
+function tick(now){if(!live)return;const el=Math.min(.1,(now-prev)/1000||0);prev=now;let left=el*(sim.phase==='heat'&&isK(st.c.heat)?45:20);while(left>0&&!sim.done){const d=Math.min(.2,left);sim.step(d);left-=d}paint();if(sim.done)over();else raf=requestAnimationFrame(tick)}
+function begin(){prob0=$('prob').value;sim=makeSim(st.c,st.r,prob0);last=null}
+$('go').onclick=()=>{if(live){live=false;sim=null;$('go').textContent='Brew';paint();idle();return}begin();live=true;prev=performance.now();$('go').textContent='Stop';raf=requestAnimationFrame(tick)};
+$('skip').onclick=()=>{if(!live)begin();live=false;cancelAnimationFrame(raf);for(let i=0;i<20000&&!sim.done;i++)sim.step(.2);over()};
+$('prob').innerHTML=Object.entries(PROB).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+$('prob').onchange=()=>{if(!live){sim=null;last=null;prob0='none';paint();idle()}};
+$('presets').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.p==='x'){st.c={heat:null,move:null,brain:null,sense:[],spread:null,basket:null,pot:null};tab='heat'}else st.c=copy(PRE[b.dataset.p].c);changed()};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;tray()}};
+/* click or drag a part */
+let drag=null,moved=false;
+$('cards').addEventListener('pointerdown',e=>{const b=e.target.closest('.part');moved=false;if(!b||b.disabled||e.pointerType==='touch'||e.button)return;drag={id:b.dataset.id,k:tab,x:e.clientX,y:e.clientY};e.preventDefault()});
+addEventListener('pointermove',e=>{if(!drag)return;if(!drag.g){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;moved=true;drag.g=document.createElement('div');drag.g.id='ghost';drag.g.innerHTML=`<svg viewBox="-46 -10 292 240">${ART[drag.id]()}</svg>`;document.body.append(drag.g)}
+ drag.g.style.left=e.clientX+'px';drag.g.style.top=e.clientY+'px';$('stage').classList.toggle('over',hit(e))});
+const hit=e=>{const r=$('stage').getBoundingClientRect();return e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom};
+addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;$('stage').classList.remove('over');if(d.g){d.g.remove();if(hit(e)&&!(d.k==='sense'&&st.c.sense.includes(d.id)))fit(d.k,d.id);setTimeout(()=>moved=false)}});
+addEventListener('pointercancel',()=>{drag?.g?.remove();drag=null;$('stage').classList.remove('over')});
+$('cards').onclick=e=>{const b=e.target.closest('.part');if(b&&!b.disabled&&!moved)fit(tab,b.dataset.id)};
+const pick=e=>{const g=e.target.closest('.slot');if(g){tab=g.dataset.k;tray();$('tray').scrollIntoView({block:'nearest'})}};
+$('bench').onclick=pick;$('bench').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(e)}};
+for(const k of['cups','flow','dose','grind'])$(k).oninput=e=>{st.r[k]=+e.target.value;recipe();again()};
+$('bloom').onchange=e=>{st.r.bloom=e.target.checked;again()};
+function again(){live=false;sim=null;last=null;$('go').textContent='Brew';keep();paint();idle();results();rank()}
+$('bill').onchange=e=>{const i=e.target.dataset.own;if(i){st.r.own[i]=e.target.checked;keep();if(last)last=finish(st.c,st.r,sim);results();rank();$('own-'+i)?.focus()}};
+$('care').oninput=e=>{const k=e.target.dataset.care;if(k){st.care[k]=+e.target.value;$('o-'+k).textContent=LV[st.care[k]];keep();rank()}};
+$('save').onsubmit=e=>{e.preventDefault();if(!full(st.c)){$('nm').value='';$('nm').placeholder='Finish the machine first';return}st.saved.push({n:$('nm').value.trim()||'Our design '+(st.saved.length+1),d:'',c:copy(st.c)});$('nm').value='';keep();rank()};
+$('rank').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.del!=null){st.saved.splice(+b.dataset.del,1);keep();rank()}else{st.c=copy(cache[b.dataset.load].p.c);changed();scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}};
+window.workshop={PRE,P,SL,runAll,survive,rate,clash,settle,full,ORD,chip,st:()=>st};
+recipe();care();orders();changed();
+}</script></body></html>
