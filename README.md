@@ -1,12 +1,36 @@
 # CoffeePot Simulator
 
-A father-and-son project: work out which automatic coffee machine to build, then build it.
+My dad and I want to build an automatic coffee machine together. This repo is where we're
+working out which one.
 
 ![The simulator brewing with a Bunn-style tank and our pump](docs/screenshot.png)
 
+## How we got here
+
+The first idea was simple: an electric kettle heats the water, then a small controller runs a
+pump that pours it over the grounds, about 10 cups at a time. Then the questions piled up.
+Which controller? Which pump? Can the pump even handle near-boiling water? What about just
+using a Bunn, which already keeps a tank of hot water ready?
+
+I had Claude, Anthropic's AI assistant, work through it with me:
+
+- **Research.** It compared controllers, pump drivers, kettles, smart plugs, filter baskets
+  and carafes, with prices and safety notes. That's in
+  [`docs/design-notes.md`](docs/design-notes.md).
+- **Code.** It wrote the controller code in Arduino C++ and in Rust, and tested the brew
+  logic against a pretend kettle and scale.
+- **The workshop.** Instead of a spreadsheet of pros and cons, it built a simulator we can
+  both play with. You put a machine together on a workbench, brew a pot, try to break it,
+  and see which design comes out on top for what you care about.
+
+The workshop is how Dad and I are deciding. We each set the sliders, compare our top
+picks, and then buy parts. Nothing has been built yet. Everything below is a starting point,
+and we'll fix it when real parts disagree with it.
+
 ## Try the simulator
 
-Download [`index.html`](index.html) and double-click it. It runs in any web browser, with
+Open **[saedarm.github.io/CoffeePot-Simulator](https://saedarm.github.io/CoffeePot-Simulator/)**,
+or download [`index.html`](index.html) and double-click it. It runs in any web browser, with
 nothing to install.
 
 Pick a design or build your own, press **Brew**, and then try breaking it: no carafe, no
